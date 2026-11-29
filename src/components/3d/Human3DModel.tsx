@@ -7,9 +7,9 @@ import {
   applyExerciseKinematics,
   updateMuscleHighlights,
 } from './characterLoader';
-import { Bone, RotateCcw, Play, Pause, Zap, Info, ShieldCheck, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
-
-const FLOOR_Y = -0.905; // top of the studio floor
+import { EXERCISE_MOTIONS } from './exercisePoses';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Bone, Play, Pause, Zap, Info, ShieldCheck, Loader2, RotateCcw } from 'lucide-react';
 
 interface Human3DModelProps {
   primaryMuscles?: MuscleName[];
@@ -24,6 +24,7 @@ interface Human3DModelProps {
   height?: number | string;
   className?: string;
   showControls?: boolean;
+  /** Kept for compatibility. The camera is fixed: no mouse / touch movement and no camera buttons. */
   interactive?: boolean;
   onMuscleClick?: (muscle: MuscleName) => void;
   onStateChange?: (state: AnimationState) => void;
@@ -34,6 +35,12 @@ interface Human3DModelProps {
 // One rep = one full cycle. Cycle length matches the old sine wave (2*PI in animTime units).
 // phase: 0 = start posture, 1 = end posture (peak contraction).
 // ---------------------------------------------------------------------------
+// Fixed camera position (same 3/4 view for every exercise)
+const FIXED_CAM = { x: 1.15, y: 0.15, z: 2.75 };
+
+interface Orbit { az: number; el: number; dist: number }
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
 const smoothStep = (x: number) => x * x * (3 - 2 * x);
 
 const getCycleInfo = (t: number): { phase: number; state: AnimationState } => {
@@ -45,6 +52,55 @@ const getCycleInfo = (t: number): { phase: number; state: AnimationState } => {
   if (x < 0.95) return { phase: 1 - smoothStep((x - 0.65) / 0.30), state: 'CONCENTRIC_RETURN' };
   return { phase: 0, state: 'REP_COMPLETE' };
 };
+
+const FLOOR_Y = -0.905;
+
+// Plays one full rep offline (no rendering) and returns the box that contains the whole body
+// at every moment of the exercise. Used once per exercise to frame the camera.
+function computeMotionBounds(char: LoadedCharacter, animationType: string): THREE.Box3 {
+  const box = new THREE.Box3();
+  const p = new THREE.Vector3();
+  const N = 24;
+  for (let i = 0; i < N; i++) {
+    const t = (i / N) * Math.PI * 2;
+    applyExerciseKinematics(char, animationType, getCycleInfo(t).phase, t);
+    char.scene.updateMatrixWorld(true);
+    Object.values(char.bones).forEach((b) => {
+      b.getWorldPosition(p);
+      box.expandByPoint(p);
+    });
+  }
+  applyExerciseKinematics(char, animationType, 0, 0);
+  char.scene.updateMatrixWorld(true);
+  box.expandByScalar(0.14);                          // body thickness / head / hands
+  // keep the floor in view (not for hanging exercises such as pull-ups)
+  if (!EXERCISE_MOTIONS[animationType]?.bar) box.expandByPoint(new THREE.Vector3(0, FLOOR_Y, 0));
+  return box;
+}
+
+// Places the (fixed) camera so the whole motion box fits in view. Same viewing direction for
+// every exercise; only the distance and the look-at point depend on the exercise.
+function fitCameraToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3): THREE.Vector3 {
+  const center = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(FIXED_CAM.x, FIXED_CAM.y, FIXED_CAM.z).normalize();
+  const corners: THREE.Vector3[] = [];
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  let d = 1.2;
+  for (let i = 0; i < 120; i++) {
+    camera.position.copy(center).addScaledVector(dir, d);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+    const fits = corners.every((c) => {
+      const n = c.clone().project(camera);
+      return Math.abs(n.x) <= 0.92 && Math.abs(n.y) <= 0.92;
+    });
+    if (fits) break;
+    d *= 1.04;
+  }
+  return center;
+}
 
 export const Human3DModel: React.FC<Human3DModelProps> = ({
   primaryMuscles = [],
@@ -58,24 +114,24 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
   height = '100%',
   className = '',
   showControls = true,
-  interactive = true,
   onMuscleClick,
   onStateChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [activeView, setActiveView] = useState<'3q' | 'front' | 'side' | 'back'>('3q');
   const [internalPaused, setInternalPaused] = useState(isPaused);
   const [internalSpeed, setInternalSpeed] = useState(playbackSpeed);
-  // The animation loop is created once per exercise, so it reads these refs to see Pause / speed changes
-  const pausedRef = useRef(internalPaused);
-  const speedRef = useRef(internalSpeed);
-  pausedRef.current = internalPaused;
-  speedRef.current = internalSpeed;
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [selectedGender, setSelectedGender] = useState<CharacterModelId>(characterId);
   const [animState, setAnimState] = useState<AnimationState>('START_POSITION');
   const [showFormCues, setShowFormCues] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadPercent, setLoadPercent] = useState<number | null>(null);
+  // The animation loop is created once per exercise, so it reads these refs to see Pause / speed changes
+  const pausedRef = useRef(internalPaused);
+  const speedRef = useRef(internalSpeed);
+  pausedRef.current = internalPaused;
+  speedRef.current = internalSpeed;
 
   useEffect(() => {
     setSelectedGender(characterId);
@@ -95,10 +151,12 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
     camera: THREE.PerspectiveCamera | null;
     char: LoadedCharacter | null;
     skeletonHelper: THREE.SkeletonHelper | null;
-    targetCamPos: THREE.Vector3;
-    targetLookAt: THREE.Vector3;
-    isDragging: boolean;
-    prevMousePos: { x: number; y: number };
+    box: THREE.Box3 | null;
+    lookAt: THREE.Vector3;
+    orbit: Orbit | null;
+    orbitTarget: Orbit;
+    baseOrbit: Orbit;
+    pointers: Map<number, { x: number; y: number }>;
     animTime: number;
     reqId: number | null;
   }>({
@@ -107,10 +165,12 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
     camera: null,
     char: null,
     skeletonHelper: null,
-    targetCamPos: new THREE.Vector3(1.15, 0.15, 2.75),
-    targetLookAt: new THREE.Vector3(0, 0.05, 0),
-    isDragging: false,
-    prevMousePos: { x: 0, y: 0 },
+    box: null,
+    lookAt: new THREE.Vector3(0, 0.05, 0),
+    orbit: null,
+    orbitTarget: { az: 0, el: 0, dist: 3 },
+    baseOrbit: { az: 0, el: 0, dist: 3 },
+    pointers: new Map(),
     animTime: 0,
     reqId: null,
   });
@@ -121,22 +181,28 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
     if (!container) return;
 
     let isDisposed = false;
+    setLoadFailed(false);
+    setLoadPercent(null);
+    stateRef.current.orbit = null;
     const width = container.clientWidth || 360;
     const heightPx = container.clientHeight || 440;
 
     // Light neutral studio background (PRD visual language)
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe9ebee);
+    scene.background = new THREE.Color(0xf4f5f7);   // clean off-white, like workout apps
 
     // Perspective Camera: 38 deg FOV framing full body with safe margins
     const camera = new THREE.PerspectiveCamera(38, width / heightPx, 0.1, 100);
-    camera.position.set(1.15, 0.15, 2.75);
+    // FIXED camera: it never moves, orbits or zooms. Only the character moves.
+    camera.position.set(FIXED_CAM.x, FIXED_CAM.y, FIXED_CAM.z);
+    camera.lookAt(0, 0.05, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch (err) {
       console.warn('WebGL context creation failed:', err);
+      setLoadFailed(true);
       setIsLoading(false);
       return;
     }
@@ -149,6 +215,16 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
       container.removeChild(container.firstChild);
     }
     container.appendChild(renderer.domElement);
+
+    // Remember the framed camera as the starting orbit (used by Reset / 3-4 view)
+    const initOrbitFromCamera = () => {
+      const off = camera.position.clone().sub(stateRef.current.lookAt);
+      const dist = off.length() || 3;
+      const o: Orbit = { az: Math.atan2(off.x, off.z), el: Math.asin(clamp(off.y / dist, -1, 1)), dist };
+      stateRef.current.orbit = { ...o };
+      stateRef.current.orbitTarget = { ...o };
+      stateRef.current.baseOrbit = { ...o };
+    };
 
     // Controlled Studio Lighting (Key, Fill, Rim, Ambient)
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
@@ -178,22 +254,14 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
     shadowFloor.receiveShadow = true;
     scene.add(shadowFloor);
 
-    // Light podium with orange accent ring (PRD: one strong accent color)
-    const platform = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.2, 1.3, 0.08, 40),
-      new THREE.MeshStandardMaterial({ color: 0xd3d6da, roughness: 0.8, metalness: 0.0 })
+    // Exercise mat (light blue). Its size is set once per exercise from the body footprint.
+    const exMat = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.03, 1),
+      new THREE.MeshStandardMaterial({ color: 0x8fd3f4, roughness: 0.9, metalness: 0.0 })
     );
-    platform.position.y = -0.945;
-    platform.receiveShadow = true;
-    scene.add(platform);
-
-    const guideRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.16, 1.20, 48),
-      new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
-    );
-    guideRing.rotation.x = Math.PI / 2;
-    guideRing.position.y = -0.903;
-    scene.add(guideRing);
+    exMat.visible = false;
+    exMat.receiveShadow = true;
+    scene.add(exMat);
 
     // Step / bench prop (shown only for exercises that rest hands or feet on one)
     const propBox = new THREE.Mesh(
@@ -346,10 +414,17 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
 
     // Load authentic connected rigged GLB character
     setIsLoading(true);
-    createCharacterInstance(selectedGender, avatarConfig)
+    createCharacterInstance(selectedGender, avatarConfig, (p) => { if (!isDisposed) setLoadPercent(Math.round(p * 100)); }, animationType)
       .then((char) => {
         if (isDisposed) return;
         scene.add(char.scene);
+
+        if (char.isRealistic) {
+          // Soft studio reflections for realistic skin / clothing, and a lighter pixel ratio for low-end devices
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        }
 
         // Skeleton X-Ray Helper
         const skelHelper = new THREE.SkeletonHelper(char.scene);
@@ -361,52 +436,27 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
         stateRef.current.char = char;
         stateRef.current.skeletonHelper = skelHelper;
 
+        // Frame the whole exercise once; the camera never moves after this
+        const box = computeMotionBounds(char, animationType);
+        box.expandByVector(new THREE.Vector3(0.3, 0, 0.3));      // mat margin around the body
+        const mSize = box.getSize(new THREE.Vector3());
+        const mCentre = box.getCenter(new THREE.Vector3());
+        exMat.scale.set(Math.max(mSize.x, 1.0), 1, Math.max(mSize.z, 1.0));
+        exMat.position.set(mCentre.x, FLOOR_Y - 0.011, mCentre.z);
+        exMat.visible = true;
+        stateRef.current.box = box;
+        stateRef.current.lookAt = fitCameraToBox(camera, box);
+        initOrbitFromCamera();
+
         // Apply initial muscle highlights
         updateMuscleHighlights(char, primaryMuscles, secondaryMuscles);
         setIsLoading(false);
       })
       .catch((err) => {
         console.error('Character instantiation error:', err);
+        setLoadFailed(true);
         setIsLoading(false);
       });
-
-    // Orbit Drag Controls
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (!interactive) return;
-      stateRef.current.isDragging = true;
-      const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-      const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-      stateRef.current.prevMousePos = { x: clientX, y: clientY };
-    };
-
-    const handlePointerMove = (e: MouseEvent | TouchEvent) => {
-      if (!interactive || !stateRef.current.isDragging || !stateRef.current.char) return;
-      const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-      const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-
-      const deltaX = clientX - stateRef.current.prevMousePos.x;
-      stateRef.current.char.scene.rotation.y += deltaX * 0.014;
-      stateRef.current.prevMousePos = { x: clientX, y: clientY };
-    };
-
-    const handlePointerUp = () => {
-      stateRef.current.isDragging = false;
-    };
-
-    container.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('mousemove', handlePointerMove);
-    window.addEventListener('mouseup', handlePointerUp);
-    container.addEventListener('touchstart', handlePointerDown, { passive: true });
-    window.addEventListener('touchmove', handlePointerMove, { passive: true });
-    window.addEventListener('touchend', handlePointerUp);
-
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const currentDist = stateRef.current.targetCamPos.length();
-      const newDist = Math.max(1.7, Math.min(4.2, currentDist + e.deltaY * 0.0025));
-      stateRef.current.targetCamPos.setLength(newDist);
-    };
-    container.addEventListener('wheel', handleWheel, { passive: false });
 
     const handleResize = () => {
       if (!container || !renderer || !camera) return;
@@ -415,6 +465,10 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (stateRef.current.box) {
+        stateRef.current.lookAt = fitCameraToBox(camera, stateRef.current.box);
+        initOrbitFromCamera();
+      }
     };
     window.addEventListener('resize', handleResize);
 
@@ -446,22 +500,31 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
 
       // Step / bench prop and camera focus for floor exercises (set by the pose engine)
       const plat = char
-        ? (char.scene.userData.platform as { x: number; z: number; height: number; yaw: number } | undefined)
+        ? (char.scene.userData.platform as { x: number; z: number; height: number; yaw: number; w?: number; d?: number } | undefined)
         : undefined;
       if (plat) {
         propBox.visible = true;
-        propBox.scale.set(0.55, plat.height, 0.42);
+        propBox.scale.set(plat.w ?? 0.55, plat.height, plat.d ?? 0.42);
         propBox.position.set(plat.x, -0.905 + plat.height / 2, plat.z);
         propBox.rotation.y = plat.yaw;
       } else {
         propBox.visible = false;
       }
-      const focusY = char ? ((char.scene.userData.focusY as number | undefined) ?? 0.05) : 0.05;
-      stateRef.current.targetLookAt.y += (focusY - stateRef.current.targetLookAt.y) * 0.08;
-
-      // Smooth camera interpolation
-      camera.position.lerp(stateRef.current.targetCamPos, 0.09);
-      camera.lookAt(stateRef.current.targetLookAt);
+      // Camera orbits around the exercise (drag = 360 degrees, buttons / wheel / pinch = views and zoom)
+      const orbit = stateRef.current.orbit;
+      if (orbit) {
+        const tgt = stateRef.current.orbitTarget;
+        orbit.az += (tgt.az - orbit.az) * 0.18;
+        orbit.el += (tgt.el - orbit.el) * 0.18;
+        orbit.dist += (tgt.dist - orbit.dist) * 0.18;
+        const la = stateRef.current.lookAt;
+        camera.position.set(
+          la.x + orbit.dist * Math.cos(orbit.el) * Math.sin(orbit.az),
+          la.y + orbit.dist * Math.sin(orbit.el),
+          la.z + orbit.dist * Math.cos(orbit.el) * Math.cos(orbit.az)
+        );
+      }
+      camera.lookAt(stateRef.current.lookAt);
 
       renderer.render(scene, camera);
       stateRef.current.reqId = requestAnimationFrame(animate);
@@ -473,13 +536,6 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
       isDisposed = true;
       if (stateRef.current.reqId) cancelAnimationFrame(stateRef.current.reqId);
       window.removeEventListener('resize', handleResize);
-      container.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('mousemove', handlePointerMove);
-      window.removeEventListener('mouseup', handlePointerUp);
-      container.removeEventListener('touchstart', handlePointerDown);
-      window.removeEventListener('touchmove', handlePointerMove);
-      window.removeEventListener('touchend', handlePointerUp);
-      container.removeEventListener('wheel', handleWheel);
       renderer.dispose();
     };
   }, [animationType, selectedGender, avatarConfig, equipment.join('|')]);
@@ -499,41 +555,12 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
     }
   }, [showSkeleton]);
 
-  // Camera presets
-  const setCameraPreset = (view: '3q' | 'front' | 'side' | 'back') => {
-    setActiveView(view);
-    const char = stateRef.current.char;
-    if (char) char.scene.rotation.set(0, 0, 0);
-
-    switch (view) {
-      case '3q':
-        stateRef.current.targetCamPos.set(1.15, 0.15, 2.75);
-        break;
-      case 'front':
-        stateRef.current.targetCamPos.set(0, 0.1, 2.85);
-        break;
-      case 'side':
-        stateRef.current.targetCamPos.set(2.85, 0.1, 0.1);
-        break;
-      case 'back':
-        stateRef.current.targetCamPos.set(0, 0.1, -2.85);
-        break;
-    }
+  const restart = () => {
+    stateRef.current.animTime = 0;
+    setInternalPaused(false);
   };
-
-  const handleResetCamera = () => {
-    setCameraPreset('3q');
-  };
-
-  const handleZoom = (direction: 'in' | 'out') => {
-    const currentDist = stateRef.current.targetCamPos.length();
-    const factor = direction === 'in' ? 0.85 : 1.15;
-    const newDist = Math.max(1.7, Math.min(4.2, currentDist * factor));
-    stateRef.current.targetCamPos.setLength(newDist);
-  };
-
   const cycleSpeed = () => {
-    const next = internalSpeed === 1 ? 0.5 : internalSpeed === 0.5 ? 0.75 : internalSpeed === 0.75 ? 1.5 : 1;
+    const next = internalSpeed === 1 ? 0.5 : internalSpeed === 0.5 ? 0.25 : internalSpeed === 0.25 ? 1.5 : 1;
     setInternalSpeed(next);
   };
 
@@ -549,15 +576,24 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
   return (
     <div className={`relative w-full overflow-hidden select-none rounded-3xl bg-gradient-to-b from-neutral-900 via-neutral-950 to-black ${className}`} style={{ height }}>
       {/* 3D WebGL Canvas */}
-      <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+      <div ref={containerRef} className="w-full h-full" />
 
       {/* Loading Overlay */}
       {isLoading && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md">
           <Loader2 className="w-8 h-8 text-orange-500 animate-spin mb-2" />
           <span className="text-xs font-mono font-bold text-neutral-300 tracking-wider uppercase">
-            Loading Rigged Biomechanics Avatar...
+            Loading 3D trainer{loadPercent !== null ? ` ${loadPercent}%` : '...'}
           </span>
+        </div>
+      )}
+
+      {/* Fallback when WebGL or the model is not available */}
+      {loadFailed && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-neutral-950 text-center px-6">
+          <img src="/fallback-trainer.svg" alt="Exercise trainer" className="w-40 h-40 object-contain opacity-90" />
+          <span className="mt-3 text-xs font-semibold text-neutral-300">The interactive 3D view is not available on this device.</span>
+          <span className="text-[11px] text-neutral-500">The exercise steps and tips are still shown below.</span>
         </div>
       )}
 
@@ -577,51 +613,6 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
           </span>
         </div>
       </div>
-
-      {/* Top Right: Camera Presets, Zoom & Reset Camera */}
-      {showControls && (
-        <div className="absolute top-3 right-3 flex items-center bg-black/75 backdrop-blur-md border border-neutral-800 rounded-2xl p-1 gap-1 z-10 shadow-lg">
-          {(['3q', 'front', 'side', 'back'] as const).map((view) => (
-            <button
-              key={view}
-              onClick={() => setCameraPreset(view)}
-              className={`px-2.5 py-1 text-xs font-bold rounded-xl uppercase transition-all ${
-                activeView === view
-                  ? 'bg-orange-500 text-white shadow-sm'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
-              }`}
-            >
-              {view === '3q' ? '3/4' : view}
-            </button>
-          ))}
-
-          <div className="h-4 w-px bg-neutral-800 mx-0.5" />
-
-          <button
-            onClick={() => handleZoom('in')}
-            className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition"
-            title="Zoom In"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            onClick={() => handleZoom('out')}
-            className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition"
-            title="Zoom Out"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            onClick={handleResetCamera}
-            className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition"
-            title="Reset Camera (Full Body 3/4 Frame)"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Form Guidance Drawer */}
       {showFormCues && (
@@ -657,6 +648,14 @@ export const Human3DModel: React.FC<Human3DModelProps> = ({
               ) : (
                 <Pause className="w-3.5 h-3.5 fill-current" />
               )}
+            </button>
+
+            <button
+              onClick={restart}
+              className="p-1.5 rounded-xl text-neutral-300 hover:text-white hover:bg-neutral-800 transition"
+              title="Restart"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
             <button
