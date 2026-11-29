@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "dev:server": "tsx watch server/index.ts",
+    "start": "tsx server/index.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -18,8 +20,10 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.0.0",
+    "firebase-admin": "^13.0.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "nodemailer": "^6.9.16",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.186.1",
@@ -29,6 +33,7 @@
     "@types/canvas-confetti": "^1.9.0",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@types/nodemailer": "^6.4.17",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.186.0",
@@ -38,119 +43,4 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   }
-  // Run once from the project root (the folder that has package.json):
-//     node apply-wrestling.cjs
-// It adds the "Wrestle" tab to src/components/navigation/BottomNav.tsx and src/App.tsx,
-// and repairs a broken MOTION_ALIAS import if your project has that problem.
-const fs = require('fs');
-const path = require('path');
-
-const root = process.cwd();
-const P = (...a) => path.join(root, ...a);
-const fail = (msg) => { console.log('\n❌ ' + msg + '\n'); process.exit(1); };
-const read = (f) => fs.readFileSync(f, 'utf8');
-const changed = [];
-
-if (!fs.existsSync(P('package.json'))) fail('package.json nahi mila. Is file ko project ke sabse bahar wale folder me rakho aur wahin se chalao.');
-const need = [
-  'src/App.tsx', 'src/components/navigation/BottomNav.tsx',
-  'src/components/wrestling/WrestlingScreen.tsx', 'src/components/3d/Wrestling3DModel.tsx',
-  'src/components/3d/wrestlingEngine.ts', 'src/data/wrestlingMotions.ts', 'src/data/wrestlingExercises.ts',
-  'src/data/wrestlingPrograms.ts', 'src/services/wrestlingStore.ts', 'src/services/wrestlingSessionLogic.ts',
-];
-for (const f of need) if (!fs.existsSync(P(f))) fail(f + ' nahi mili. Pehle zip ka "src" folder project me copy karo (Replace/Merge).');
-
-const backup = (f) => { if (!fs.existsSync(f + '.backup-before-wrestling')) fs.copyFileSync(f, f + '.backup-before-wrestling'); };
-
-// ------------------------------------------------------------------ 1. BottomNav
-(function bottomNav() {
-  const f = P('src/components/navigation/BottomNav.tsx');
-  let s = read(f);
-  if (s.includes("'wrestling'")) { console.log('• BottomNav: Wrestle tab pehle se hai'); return; }
-
-  const union = s.match(/export type TabType\s*=\s*([^;]+);/);
-  if (!union) fail('BottomNav.tsx me "export type TabType = ..." nahi mila.');
-  const profileLine = s.split('\n').find((l) => /id:\s*'profile'/.test(l));
-  if (!profileLine) fail('BottomNav.tsx me profile wali tab line nahi mili. Manual step: README dekho.');
-
-  backup(f);
-  // type
-  s = s.replace(union[0], union[0].replace(/\|\s*'profile'/, "| 'wrestling' | 'profile'").replace(/;$/, ';'));
-  if (!s.includes("'wrestling'")) s = s.replace(union[0], union[0].replace(/;$/, " | 'wrestling';"));
-  // tab entry (same style as the profile line)
-  const entry = profileLine.replace(/'profile'/, "'wrestling'").replace(/label:\s*'[^']*'/, "label: 'Wrestle'").replace(/icon:\s*\w+/, 'icon: Trophy');
-  s = s.replace(profileLine, entry + '\n' + profileLine);
-  // icon import
-  const imp = s.match(/import\s*\{([^}]*)\}\s*from\s*'lucide-react';/);
-  if (!imp) fail("BottomNav.tsx me lucide-react import nahi mila.");
-  if (!/\bTrophy\b/.test(imp[1])) s = s.replace(imp[0], imp[0].replace(imp[1], imp[1].replace(/\s*$/, '') + ', Trophy '));
-  fs.writeFileSync(f, s);
-  changed.push('src/components/navigation/BottomNav.tsx');
-})();
-
-// ------------------------------------------------------------------ 2. App.tsx
-(function app() {
-  const f = P('src/App.tsx');
-  let s = read(f);
-  if (s.includes('<WrestlingScreen')) { console.log('• App.tsx: Wrestling pehle se laga hai'); return; }
-
-  const anchor = s.match(/^([ \t]*)\{(!guestBlocked\s*&&\s*)?activeTab === 'profile' && \(/m);
-  if (!anchor) {
-    fail("App.tsx me profile tab ka block nahi mila. Is block ko apne App.tsx me profile wale block se pehle daalo:\n" +
-      "   {activeTab === 'wrestling' && (<Suspense fallback={null}><WrestlingScreen userKey={currentUser?.uid ?? 'guest'} /></Suspense>)}\n" +
-      "   aur file ke upar:  const WrestlingScreen = lazy(() => import('./components/wrestling/WrestlingScreen'));");
-  }
-  backup(f);
-  const indent = anchor[1];
-  const guard = anchor[2] || '';
-  const hasUser = /\buserProfile\b/.test(s);
-  const hasCurrentUser = /\bcurrentUser\b/.test(s);
-  const props = [
-    `userKey={${hasCurrentUser ? "currentUser?.uid ?? 'guest'" : "'guest'"}}`,
-    ...(hasUser ? ['characterId={userProfile.preferredCharacter}', 'avatarConfig={userProfile.avatarConfig}'] : []),
-  ];
-  const block =
-    `${indent}{${guard}activeTab === 'wrestling' && (\n` +
-    `${indent}  <Suspense fallback={<div className="py-24 text-center text-sm text-neutral-500">Loading wrestling training…</div>}>\n` +
-    `${indent}    <WrestlingScreen\n` + props.map((p) => `${indent}      ${p}`).join('\n') + `\n${indent}    />\n` +
-    `${indent}  </Suspense>\n` +
-    `${indent})}\n\n`;
-  s = s.slice(0, anchor.index) + block + s.slice(anchor.index);
-
-  // imports: React lazy / Suspense + the lazy screen, placed after the last import statement
-  if (!/\blazy\b[^;]*from\s*'react'/.test(s) || !/\bSuspense\b[^;]*from\s*'react'/.test(s)) {
-    const first = s.search(/^import\s/m);
-    s = s.slice(0, first) + "import { lazy, Suspense } from 'react';\n" + s.slice(first);
-  }
-  const re = /^import[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$|^import\s+['"][^'"]+['"];?[ \t]*$/gm;
-  let end = 0, m;
-  while ((m = re.exec(s))) end = m.index + m[0].length;
-  const lazyLine = "\n// Wrestling Training is loaded only when its tab is opened (keeps the first load fast)\n" +
-                   "const WrestlingScreen = lazy(() => import('./components/wrestling/WrestlingScreen'));\n";
-  s = s.slice(0, end) + lazyLine + s.slice(end);
-  fs.writeFileSync(f, s);
-  changed.push('src/App.tsx');
-})();
-
-// ------------------------------------------------------------------ 3. broken MOTION_ALIAS import (some project copies)
-(function motionAlias() {
-  const loader = P('src/components/3d/characterLoader.ts');
-  const poses = P('src/components/3d/exercisePoses.ts');
-  if (!fs.existsSync(loader) || !fs.existsSync(poses)) return;
-  const needs = /import\s*\{[^}]*\bMOTION_ALIAS\b[^}]*\}\s*from\s*'\.\/exercisePoses'/.test(read(loader));
-  const has = /export\s+const\s+MOTION_ALIAS\b/.test(read(poses)) || /export\s*\{[^}]*\bMOTION_ALIAS\b/.test(read(poses));
-  if (needs && !has) {
-    backup(poses);
-    fs.appendFileSync(poses, "\n// animationType -> motion used to animate it (characterLoader.ts reads this table)\n" +
-      "export const MOTION_ALIAS: Record<string, string> = {\n  pushup: 'pushup_standard',\n  pushup_diamond: 'pushup_standard',\n" +
-      "  db_overhead_press: 'press_overhead',\n  barbell_overhead_press: 'press_overhead',\n  db_lateral_raise: 'lateral_raise',\n  cable_lateral_raise: 'lateral_raise',\n};\n");
-    changed.push('src/components/3d/exercisePoses.ts  (toota hua MOTION_ALIAS import theek kiya)');
-  }
-})();
-
-console.log('\n✅ Ho gaya!');
-changed.forEach((c) => console.log('   badla:', c));
-if (!changed.length) console.log('   (kuch badalna nahi pada)');
-console.log('   Purani files ka backup: *.backup-before-wrestling');
-console.log('   Ab terminal me chalao:  npm run dev   aur neeche "Wrestle" tab kholo.\n');
 }
