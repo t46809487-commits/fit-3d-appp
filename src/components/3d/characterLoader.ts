@@ -3,21 +3,83 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MuscleName, CharacterModelId, AvatarConfiguration } from '../../types';
 import { createAnatomicalHumanRig } from './anatomicalRig';
-import { EXERCISE_MOTIONS } from './exercisePoses';
+import { EXERCISE_MOTIONS, MOTION_ALIAS } from './exercisePoses';
 import { applyMotion } from './poseEngine';
+import { loadRealisticTrainer } from './realisticTrainer';
 
 export interface LoadedCharacter {
   scene: THREE.Group;
   surfaceMesh: THREE.SkinnedMesh;
   jointsMesh?: THREE.SkinnedMesh;
   colorAttribute: THREE.BufferAttribute;
+  /** Per-vertex base colours (skin / top / shorts / shoes / hair) the muscle highlight resets to. */
+  baseColors?: Float32Array;
   muscleVertexIndices: Map<string, number[]>;
   bones: Record<string, THREE.Bone>;
   initialTransforms: {
     hipsPos: THREE.Vector3;
     rotations: Map<string, THREE.Euler>;
+    /** 1 cm in the hips' local units (1 for the default character). Motion data is written in cm. */
+    unit?: number;
   };
   isProceduralFallback?: boolean;
+  /** true when the realistic trainer.glb is in use */
+  isRealistic?: boolean;
+  /** AnimationMixer + clip when a real animation clip exists for the exercise */
+  mixer?: THREE.AnimationMixer;
+  clipAction?: THREE.AnimationAction;
+  clipDuration?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Stylised "workout app" look: skin tone, tank top, shorts, shoes and hair instead of the
+// plain grey mannequin. Each vertex is coloured by the bone that moves it most (skin
+// weights), so it stays correct in every pose.
+// ---------------------------------------------------------------------------
+const STYLE = {
+  skin: new THREE.Color(0xe0a587),
+  top: new THREE.Color(0x17171c),      // black sports top
+  shorts: new THREE.Color(0x0f0f13),   // black sports shorts
+  shoe: new THREE.Color(0x1f2229),
+  hair: new THREE.Color(0x2b2b30),
+};
+
+function classifyVertex(boneName: string, x: number, y: number, z: number): THREE.Color {
+  const side = boneName.replace(/^mixamorig:?/, '').replace(/^(Left|Right)/, '');
+  if (/^(Foot|ToeBase|Toe_End)/.test(side)) return STYLE.shoe;
+  if (side === 'Hips') return STYLE.shorts;
+  if (side === 'UpLeg') return y > 0.62 ? STYLE.shorts : STYLE.skin;
+  if (side === 'Spine') return y < 0.97 ? STYLE.shorts : STYLE.top;
+  if (side === 'Spine1' || side === 'Spine2') return STYLE.top;
+  if (side === 'Shoulder') return Math.abs(x) < 0.19 ? STYLE.top : STYLE.skin;
+  if (side === 'Head' || side === 'HeadTop_End') {
+    return y > 1.66 || (y > 1.6 && z < -0.03) ? STYLE.hair : STYLE.skin;
+  }
+  return STYLE.skin;
+}
+
+function buildStylizedColors(mesh: THREE.SkinnedMesh): Float32Array {
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position;
+  const sIdx = geo.attributes.skinIndex;
+  const sW = geo.attributes.skinWeight;
+  const out = new Float32Array(pos.count * 3);
+  const skelBones = mesh.skeleton ? mesh.skeleton.bones : [];
+  for (let i = 0; i < pos.count; i++) {
+    let c: THREE.Color = STYLE.skin;
+    if (sIdx && sW && skelBones.length) {
+      const idx = [sIdx.getX(i), sIdx.getY(i), sIdx.getZ(i), sIdx.getW(i)];
+      const w = [sW.getX(i), sW.getY(i), sW.getZ(i), sW.getW(i)];
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (w[k] > w[best]) best = k;
+      const boneName = skelBones[idx[best]]?.name ?? '';
+      c = classifyVertex(boneName, pos.getX(i), pos.getY(i), pos.getZ(i));
+    }
+    out[i * 3] = c.r;
+    out[i * 3 + 1] = c.g;
+    out[i * 3 + 2] = c.b;
+  }
+  return out;
 }
 
 let cachedGLTF: any = null;
@@ -50,8 +112,19 @@ export function loadCharacterAsset(): Promise<any> {
 // Instantiate an isolated clone of the character
 export async function createCharacterInstance(
   gender: CharacterModelId = 'CHAR-M-01',
-  avatarConfig?: AvatarConfiguration
+  avatarConfig?: AvatarConfiguration,
+  onProgress?: (p: number) => void,
+  animationType?: string
 ): Promise<LoadedCharacter> {
+  // 1) Realistic human trainer (public/models/trainer.glb), if it is installed
+  try {
+    const realistic = await loadRealisticTrainer(avatarConfig?.heightScale, onProgress, animationType);
+    if (realistic) return realistic;
+  } catch (err) {
+    console.warn('Realistic trainer unavailable, using the default character:', err);
+  }
+
+  // 2) Default character
   try {
     const gltf = await loadCharacterAsset();
 
@@ -214,19 +287,15 @@ export async function createCharacterInstance(
     }
 
     // Setup vertex colors buffer on Beta_Surface
-    const colorsArray = new Float32Array(vertCount * 3);
-    for (let i = 0; i < vertCount * 3; i += 3) {
-      colorsArray[i] = 0.62;     // R
-      colorsArray[i + 1] = 0.63; // G
-      colorsArray[i + 2] = 0.65; // B: Neutral light-gray mannequin base (PRD anatomical style)
-    }
+    const colorsArray = buildStylizedColors(skinnedSurface);
+    const baseColors = new Float32Array(colorsArray);
     const colorAttribute = new THREE.BufferAttribute(colorsArray, 3);
     skinnedSurface.geometry.setAttribute('color', colorAttribute);
 
     // Clean PBR Skin & Materials (satin skin response, no harsh plastic shine)
     skinnedSurface.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.60,
+      roughness: 0.75,
       metalness: 0.0,
       side: THREE.DoubleSide,
     });
@@ -234,10 +303,15 @@ export async function createCharacterInstance(
     // Seamlessly match joints mesh to surface so there are no floating pieces or contrasting robot bands
     const skinnedJoints = jointsMesh as THREE.SkinnedMesh | null;
     if (skinnedJoints) {
+      skinnedJoints.geometry.setAttribute(
+        'color',
+        new THREE.BufferAttribute(buildStylizedColors(skinnedJoints), 3)
+      );
       skinnedJoints.material = new THREE.MeshStandardMaterial({
-        color: 0x9ea0a5,
-        roughness: 0.60,
+        vertexColors: true,
+        roughness: 0.75,
         metalness: 0.0,
+        side: THREE.DoubleSide,
       });
     }
 
@@ -274,6 +348,7 @@ export async function createCharacterInstance(
       surfaceMesh,
       jointsMesh: jointsMesh || undefined,
       colorAttribute,
+      baseColors,
       muscleVertexIndices,
       bones,
       initialTransforms: {
@@ -358,6 +433,27 @@ export function resetBonesToRest(char: LoadedCharacter) {
   }
 }
 
+// Rests the lowest body part on the studio floor (used for clip-driven animation)
+const GROUND_BONES: Array<[string, number]> = [
+  ['LeftFoot', 0.05], ['RightFoot', 0.05], ['LeftToeBase', 0.03], ['RightToeBase', 0.03],
+  ['LeftHand', 0.05], ['RightHand', 0.05], ['Hips', 0.12], ['Spine2', 0.10], ['Head', 0.10],
+];
+function groundCharacter(char: LoadedCharacter) {
+  char.scene.position.set(0, 0, 0);
+  char.scene.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let min = Infinity;
+  GROUND_BONES.forEach(([n, r]) => {
+    const b = char.bones['mixamorig' + n];
+    if (!b) return;
+    b.getWorldPosition(v);
+    min = Math.min(min, v.y - r);
+  });
+  char.scene.position.y = isFinite(min) ? -0.905 - min : 0;
+  char.scene.updateMatrixWorld(true);
+  char.scene.userData.focusY = 0.05;
+}
+
 // Full humanoid joint kinematics driving the connected mesh
 export function applyExerciseKinematics(
   char: LoadedCharacter,
@@ -365,10 +461,21 @@ export function applyExerciseKinematics(
   phase: number, // 0 (start) to 1 (peak contraction / turnaround)
   t: number
 ) {
+  // Real animation clip (AnimationMixer): scrubbed with the exercise clock, so Pause / Slow-motion / Restart work
+  if (char.mixer && char.clipAction) {
+    const x = (((t / (Math.PI * 2)) % 1) + 1) % 1;
+    char.clipAction.time = x * (char.clipDuration ?? 1) * 0.999;
+    char.mixer.update(0);
+    groundCharacter(char);
+    return;
+  }
+
   resetBonesToRest(char);
 
   // Pose-based exercises (start pose -> end pose, verified joint angles)
-  const motion = EXERCISE_MOTIONS[animationType];
+  // Several exercises (with different equipment) can share one motion
+  const animType = MOTION_ALIAS[animationType] ?? animationType;
+  const motion = EXERCISE_MOTIONS[animType];
   if (motion) {
     applyMotion(char, motion, phase);
     return;
@@ -376,6 +483,7 @@ export function applyExerciseKinematics(
 
   const b = char.bones;
   const init = char.initialTransforms;
+  const U = init.unit ?? 1;   // 1 cm in this model's bone units
 
   // Convenient bone aliases
   const hips = b.mixamorigHips || b['mixamorig:Hips'] || b.pelvis;
@@ -398,15 +506,15 @@ export function applyExerciseKinematics(
   const lFoot = b.mixamorigLeftFoot || b['mixamorig:LeftFoot'] || b.footL;
   const rFoot = b.mixamorigRightFoot || b['mixamorig:RightFoot'] || b.footR;
 
-  switch (animationType) {
+  switch (animType) {
     case 'squat': {
       char.scene.rotation.set(0, 0, 0);
       char.scene.position.set(0, -0.90, 0);
       // 1. Controlled hip descent and hinge backward
       const descentCm = phase * 32; // 32 cm descent to parallel
       if (hips) {
-        hips.position.y = init.hipsPos.y - descentCm;
-        hips.position.z = init.hipsPos.z - phase * 6;
+        hips.position.y = init.hipsPos.y - descentCm * U;
+        hips.position.z = init.hipsPos.z - phase * 6 * U;
       }
       // 2. Torso forward inclination to preserve center of gravity
       if (spine) spine.rotation.x = phase * 0.32;
@@ -498,7 +606,7 @@ export function applyExerciseKinematics(
       char.scene.position.set(0, -0.90, 0);
       const lungeCycle = Math.sin(t * 0.85);
       const descent = Math.abs(lungeCycle) * 22;
-      if (hips) hips.position.y = init.hipsPos.y - descent;
+      if (hips) hips.position.y = init.hipsPos.y - descent * U;
       if (lUpLeg) lUpLeg.rotation.x = lungeCycle * 0.95;
       if (rUpLeg) rUpLeg.rotation.x = -lungeCycle * 0.95;
       if (lLeg) lLeg.rotation.x = Math.max(0, -lungeCycle * 1.6);
@@ -527,7 +635,7 @@ export function applyExerciseKinematics(
       char.scene.position.set(0, -0.90, 0);
       const bounce = Math.sin(t * 3.5) * 0.015;
       if (hips) {
-        hips.position.y = init.hipsPos.y + bounce;
+        hips.position.y = init.hipsPos.y + bounce * U;
         hips.rotation.y = 0.15;
       }
       // Lead left guard protecting cheek
@@ -644,7 +752,7 @@ export function applyExerciseKinematics(
       char.scene.position.set(0, -0.90, 0);
       // Hip dips and explodes upward
       if (hips) {
-        hips.position.y = init.hipsPos.y + phase * 4;
+        hips.position.y = init.hipsPos.y + phase * 4 * U;
         hips.rotation.y = 0.15 + phase * 0.35;
       }
       if (spine1) spine1.rotation.x = -phase * 0.18;
@@ -669,7 +777,7 @@ export function applyExerciseKinematics(
       // Rear leg explodes upward
       if (rUpLeg) rUpLeg.rotation.y = -phase * 0.45;
       if (hips) {
-        hips.position.y = init.hipsPos.y + phase * 4;
+        hips.position.y = init.hipsPos.y + phase * 4 * U;
         hips.rotation.y = 0.15 - phase * 0.45;
       }
       if (spine1) spine1.rotation.x = -phase * 0.18;
@@ -713,13 +821,11 @@ export function updateMuscleHighlights(
   const colorAttr = char.colorAttribute;
   const muscleMap = char.muscleVertexIndices;
 
-  // Base neutral light-gray mannequin (PRD: neutral gray body)
-  const baseR = 0.62;
-  const baseG = 0.63;
-  const baseB = 0.65;
-
+  // Reset to the base look (skin / top / shorts ...); grey only for the procedural fallback rig
+  const base = char.baseColors;
   for (let i = 0; i < colorAttr.count; i++) {
-    colorAttr.setXYZ(i, baseR, baseG, baseB);
+    if (base) colorAttr.setXYZ(i, base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+    else colorAttr.setXYZ(i, 0.62, 0.63, 0.65);
   }
 
   const isMatched = (mKey: string, list: MuscleName[]) => {
