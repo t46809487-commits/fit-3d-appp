@@ -275,7 +275,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
 
   // =============================== C. WRESTLING CONDITIONING (10) ===============================
   E({
-    name: 'Bear Crawl', category: 'Conditioning', level: 'Intermediate', focus: 'Body control', motion: 'ws_bear_crawl', cycleSeconds: 2.4,
+    name: 'Bear Crawl', category: 'Conditioning', level: 'Intermediate', focus: 'Body control', motion: 'ws_bear_crawl', cycleSeconds: 1.6,
     description: 'Crawl on hands and feet with the knees hovering. It builds shoulder, core and hip strength for mat work.',
     primary: ['shoulders', 'core'], secondary: ['quads', 'chest', 'glutes'],
     steps: ['Start on hands and toes with knees bent and just off the floor.', 'Move the opposite hand and foot forward together.', 'Keep the hips low and level.', 'Crawl forward, then back.'],
@@ -284,7 +284,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 20, rest: 30,
   }),
   E({
-    name: 'Crab Walk', category: 'Conditioning', level: 'Intermediate', focus: 'Posterior chain', motion: 'ws_crab_walk', cycleSeconds: 2.6,
+    name: 'Crab Walk', category: 'Conditioning', level: 'Intermediate', focus: 'Posterior chain', motion: 'ws_crab_walk', cycleSeconds: 1.8,
     description: 'Walk on hands and feet face up. It strengthens triceps, shoulders and glutes, and helps in bridging.',
     primary: ['triceps', 'glutes'], secondary: ['shoulders', 'core', 'hamstrings'],
     steps: ['Sit with hands behind you and feet flat.', 'Lift your hips until the body looks like a table.', 'Walk by moving the opposite hand and foot.', 'Keep the hips high.'],
@@ -293,7 +293,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 20, rest: 30,
   }),
   E({
-    name: 'Sprawls', category: 'Conditioning', level: 'Intermediate', focus: 'Takedown defence', motion: 'ws_sprawl', cycleSeconds: 2.4,
+    name: 'Sprawls', category: 'Conditioning', level: 'Intermediate', focus: 'Takedown defence', motion: 'ws_sprawl', cycleSeconds: 1.1,
     description: 'Throw the legs back and hips down to stop a takedown, then get back up fast. A core wrestling defence move.',
     primary: ['core', 'chest'], secondary: ['quads', 'shoulders', 'hamstrings'],
     steps: ['Stand in your wrestling stance.', 'Kick both legs back and drop your hips to the mat.', 'Chest stays over the floor, hands in front.', 'Pop back up into your stance.'],
@@ -303,7 +303,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 8, rest: 45,
   }),
   E({
-    name: 'Technical Stand-up', category: 'Conditioning', level: 'Intermediate', focus: 'Escaping from the mat', motion: 'ws_tech_standup', cycleSeconds: 4.5,
+    name: 'Technical Stand-up', category: 'Conditioning', level: 'Intermediate', focus: 'Escaping from the mat', motion: 'ws_tech_standup', cycleSeconds: 2.4,
     description: 'The wrestler\u2019s way of standing up from the mat: one hand posts, hips lift, and you rise in one flowing movement.',
     primary: ['glutes', 'quads'], secondary: ['core', 'shoulders'],
     steps: ['Sit on the mat with one foot flat and the hands behind you.', 'Post one hand and push the hips up.', 'Step the back foot through under your hips.', 'Rise to your wrestling stance.'],
@@ -313,7 +313,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 6, rest: 40,
   }),
   E({
-    name: 'Wrestling Stance and Motion', category: 'Conditioning', level: 'Beginner', focus: 'Stance and footwork', motion: 'ws_stance_motion', cycleSeconds: 4.5,
+    name: 'Wrestling Stance and Motion', category: 'Conditioning', level: 'Beginner', focus: 'Stance and footwork', motion: 'ws_stance_motion', cycleSeconds: 2.6,
     description: 'Your base position and how to move in it. Knees bent, hips low, hands up, and light on the feet.',
     primary: ['quads', 'glutes'], secondary: ['core', 'calves', 'hamstrings'],
     steps: ['Stand with feet wider than the shoulders and bend the knees.', 'Lean slightly forward and bring the hands up in front.', 'Shuffle sideways by pushing off the back foot.', 'Never cross the feet.'],
@@ -322,7 +322,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 30, rest: 30,
   }),
   E({
-    name: 'Penetration Step', category: 'Conditioning', level: 'Intermediate', focus: 'Attack footwork', motion: 'ws_penetration_step', cycleSeconds: 3,
+    name: 'Penetration Step', category: 'Conditioning', level: 'Intermediate', focus: 'Attack footwork', motion: 'ws_penetration_step', cycleSeconds: 1.2,
     description: 'The big step into a deep lunge, the first move of most takedowns. Practise it alone with no partner.',
     primary: ['quads', 'glutes'], secondary: ['hamstrings', 'core', 'shoulders'],
     steps: ['Start in your stance.', 'Step the lead foot forward between an imaginary opponent\u2019s feet.', 'Drop the back knee close to the mat.', 'Push back to your stance.'],
@@ -332,7 +332,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 8, rest: 40,
   }),
   E({
-    name: 'Shadow Wrestling', category: 'Conditioning', level: 'Advanced', focus: 'Movement flow', motion: 'ws_shadow_wrestling', cycleSeconds: 8,
+    name: 'Shadow Wrestling', category: 'Conditioning', level: 'Advanced', focus: 'Movement flow', motion: 'ws_shadow_wrestling', cycleSeconds: 4.5,
     description: 'Wrestle an imaginary opponent: hand fight, change levels and shoot. It joins all your footwork into one flow.',
     primary: ['quads', 'shoulders'], secondary: ['core', 'glutes', 'calves'],
     steps: ['Start in your stance with hands up.', 'Fight for the hands with quick pushes.', 'Change level and take a penetration step.', 'Recover to the stance and repeat in a flowing combination.'],
@@ -341,7 +341,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 45, rest: 40,
   }),
   E({
-    name: 'Level Change Drill', category: 'Conditioning', level: 'Beginner', focus: 'Changing height', motion: 'ws_level_change', cycleSeconds: 2.6,
+    name: 'Level Change Drill', category: 'Conditioning', level: 'Beginner', focus: 'Changing height', motion: 'ws_level_change', cycleSeconds: 1.2,
     description: 'Lower your hips and rise again without bending at the waist. A level change sets up every shot.',
     primary: ['quads', 'glutes'], secondary: ['core', 'hamstrings'],
     steps: ['Stand in a high stance.', 'Bend the knees and sink the hips straight down.', 'Keep the back straight and head up.', 'Drive up to the high stance again.'],
@@ -350,7 +350,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 10, rest: 30,
   }),
   E({
-    name: 'Hip Heist', category: 'Conditioning', level: 'Intermediate', focus: 'Escaping from the bottom', motion: 'ws_hip_heist', cycleSeconds: 3.5,
+    name: 'Hip Heist', category: 'Conditioning', level: 'Intermediate', focus: 'Escaping from the bottom', motion: 'ws_hip_heist', cycleSeconds: 1.8,
     description: 'Lift the hips, turn them and slide out. A key escape movement for the bottom position.',
     primary: ['core', 'glutes'], secondary: ['obliques', 'shoulders', 'quads'],
     steps: ['Sit with knees bent and hands posted behind.', 'Lift the hips off the mat.', 'Turn the hips toward one side as you slide the lower leg through.', 'Sit back down facing the new direction.'],
@@ -360,7 +360,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 8, rest: 40,
   }),
   E({
-    name: 'Sit-out Drill', category: 'Conditioning', level: 'Advanced', focus: 'Escaping from referee position', motion: 'ws_sit_out', cycleSeconds: 4,
+    name: 'Sit-out Drill', category: 'Conditioning', level: 'Advanced', focus: 'Escaping from referee position', motion: 'ws_sit_out', cycleSeconds: 1.8,
     description: 'From hands and knees, sit through one hip with a leg threading under. A standard escape movement.',
     primary: ['core', 'obliques'], secondary: ['glutes', 'shoulders', 'quads'],
     steps: ['Start on hands and knees.', 'Step one foot up and thread the opposite leg underneath.', 'Turn the hips and sit out.', 'Return to hands and knees.'],
@@ -372,7 +372,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
 
   // =============================== D. WRESTLING SKILLS (10) ===============================
   E({
-    name: 'Double-Leg Takedown Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Takedown mechanics', motion: 'ws_double_leg', cycleSeconds: 5,
+    name: 'Double-Leg Takedown Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Takedown mechanics', motion: 'ws_double_leg', cycleSeconds: 2.4,
     description: 'Practise the full footwork pattern of a double-leg: level change, penetration step and drive. No partner needed.',
     primary: ['quads', 'glutes'], secondary: ['shoulders', 'core', 'hamstrings'],
     steps: ['Start in your stance and change levels.', 'Take a deep penetration step.', 'Reach with both arms as if to wrap the legs.', 'Bring the back foot up and drive forward, then recover.'],
@@ -381,7 +381,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 6, rest: 45,
   }),
   E({
-    name: 'Single-Leg Entry Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Takedown mechanics', motion: 'ws_single_leg', cycleSeconds: 4,
+    name: 'Single-Leg Entry Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Takedown mechanics', motion: 'ws_single_leg', cycleSeconds: 2.0,
     description: 'The solo pattern of a single-leg entry: a deep step to the side, head up and a strong rise.',
     primary: ['quads', 'glutes'], secondary: ['core', 'shoulders'],
     steps: ['Stand in your stance with one foot slightly ahead.', 'Change levels and step deep.', 'Reach to the imaginary leg and turn the shoulders.', 'Rise tall with the hips forward.'],
@@ -390,7 +390,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 6, rest: 45,
   }),
   E({
-    name: 'Defensive Stance Drill', category: 'Skills', level: 'Beginner', focus: 'Defence', motion: 'ws_defensive_stance', cycleSeconds: 4,
+    name: 'Defensive Stance Drill', category: 'Skills', level: 'Beginner', focus: 'Defence', motion: 'ws_defensive_stance', cycleSeconds: 2.2,
     description: 'A wide, low stance with open hands that is ready to sprawl or block. Sway side to side.',
     primary: ['quads', 'glutes'], secondary: ['core', 'calves', 'shoulders'],
     steps: ['Stand with feet wide and knees bent.', 'Hands low and open in front of the thighs.', 'Sway your weight from side to side.', 'Stay low and light on the feet.'],
@@ -399,7 +399,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 30, rest: 30,
   }),
   E({
-    name: 'Shot Recovery Drill', category: 'Skills', level: 'Advanced', focus: 'Failed-shot recovery', motion: 'ws_shot_recovery', cycleSeconds: 4,
+    name: 'Shot Recovery Drill', category: 'Skills', level: 'Advanced', focus: 'Failed-shot recovery', motion: 'ws_shot_recovery', cycleSeconds: 2.0,
     description: 'After a shot that does not work, push away and get back to your feet. It builds fast recovery.',
     primary: ['core', 'quads'], secondary: ['shoulders', 'glutes', 'chest'],
     steps: ['Start in your stance and take a penetration step.', 'Push the hands into the mat and throw the legs back.', 'Hips stay low like a sprawl.', 'Stand back up fast to your stance.'],
@@ -409,7 +409,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 6, rest: 45,
   }),
   E({
-    name: 'Bridge Position Practice', category: 'Skills', level: 'Advanced', focus: 'Neck and back mobility', motion: 'ws_bridge', cycleSeconds: 4, prop: 'mat',
+    name: 'Bridge Position Practice', category: 'Skills', level: 'Advanced', focus: 'Neck and back mobility', motion: 'ws_bridge', cycleSeconds: 3.2, prop: 'mat',
     description: 'Arch up from the back onto the head and feet. It builds the neck and hip strength to escape from being pinned.',
     primary: ['traps', 'glutes'], secondary: ['lowerBack', 'hamstrings', 'quads'],
     steps: ['Lie on your back with knees bent and feet flat.', 'Drive the hips up and arch the back.', 'Place only the front of the head lightly on the mat.', 'Hold, then lower with control.'],
@@ -419,7 +419,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, seconds: 10, rest: 45,
   }),
   E({
-    name: 'Granby Roll Progression', category: 'Skills', level: 'Advanced', focus: 'Escaping and turning', motion: 'ws_granby_roll', cycleSeconds: 6, prop: 'mat',
+    name: 'Granby Roll Progression', category: 'Skills', level: 'Advanced', focus: 'Escaping and turning', motion: 'ws_granby_roll', cycleSeconds: 3.2, prop: 'mat',
     description: 'A step-by-step solo practice of the Granby roll: from hands and knees, roll over the shoulder and come back to base.',
     primary: ['core', 'obliques'], secondary: ['shoulders', 'glutes', 'hamstrings'],
     steps: ['Start on hands and knees.', 'Drop one shoulder and tuck the head.', 'Roll across the upper back with the knees tucked.', 'Come back to hands and knees on the other side.'],
@@ -429,7 +429,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 2, reps: 5, rest: 50,
   }),
   E({
-    name: 'Forward Roll', category: 'Skills', level: 'Intermediate', focus: 'Rolling and safe falling', motion: 'ws_forward_roll', cycleSeconds: 3.5, prop: 'mat',
+    name: 'Forward Roll', category: 'Skills', level: 'Intermediate', focus: 'Rolling and safe falling', motion: 'ws_forward_roll', cycleSeconds: 2.0, prop: 'mat',
     description: 'A safe somersault that teaches you to roll out of danger and stay on your feet.',
     primary: ['core', 'quads'], secondary: ['shoulders', 'glutes'],
     steps: ['Squat with hands on the mat in front of you.', 'Tuck your chin and look at your belly.', 'Roll over one shoulder along the back, not the head.', 'Tuck the knees and stand up.'],
@@ -439,7 +439,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 5, rest: 40,
   }),
   E({
-    name: 'Backward Roll', category: 'Skills', level: 'Advanced', focus: 'Rolling and safe falling', motion: 'ws_backward_roll', cycleSeconds: 3.5, prop: 'mat',
+    name: 'Backward Roll', category: 'Skills', level: 'Advanced', focus: 'Rolling and safe falling', motion: 'ws_backward_roll', cycleSeconds: 2.0, prop: 'mat',
     description: 'Roll backwards over the shoulder to get out of trouble. Use your hands to push the body past your head.',
     primary: ['core', 'shoulders'], secondary: ['quads', 'triceps', 'glutes'],
     steps: ['Squat low with hands near the ears, palms up.', 'Sit back and roll along the back.', 'As the hips go over, push hard with both hands.', 'Land on your feet in a squat.'],
@@ -449,7 +449,7 @@ export const WRESTLING_EXERCISES: WrestlingExercise[] = [
     sets: 3, reps: 4, rest: 45,
   }),
   E({
-    name: 'Hand Fighting Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Hands and feet together', motion: 'ws_hand_fighting', cycleSeconds: 3.5,
+    name: 'Hand Fighting Footwork (Solo)', category: 'Skills', level: 'Intermediate', focus: 'Hands and feet together', motion: 'ws_hand_fighting', cycleSeconds: 1.8,
     description: 'Quick hand snaps while staying low and moving the feet. It teaches you to control the hands.',
     primary: ['shoulders', 'triceps'], secondary: ['core', 'quads', 'biceps'],
     steps: ['Stand in your stance with elbows tight.', 'Snap one hand forward and pull it back.', 'Alternate hands as you take small steps.', 'Stay low and balanced.'],
