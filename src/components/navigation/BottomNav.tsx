@@ -1,7 +1,7 @@
 import React from 'react';
-import { Home, Compass, Dumbbell, User, Utensils, Users } from 'lucide-react';
+import { Home, Compass, Dumbbell, User, Utensils, Users, Trophy } from 'lucide-react';
 
-export type TabType = 'home' | 'explore' | 'workout' | 'diet' | 'community' | 'profile';
+export type TabType = 'home' | 'explore' | 'workout' | 'diet' | 'community' | 'wrestling' | 'profile';
 
 interface BottomNavProps {
   activeTab: TabType;
@@ -20,6 +20,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     { id: 'workout' as TabType, label: 'Workout', icon: Dumbbell },
     { id: 'diet' as TabType, label: 'Diet', icon: Utensils },
     { id: 'community' as TabType, label: 'Social', icon: Users },
+    { id: 'wrestling' as TabType, label: 'Wrestle', icon: Trophy },
     { id: 'profile' as TabType, label: 'Me', icon: User },
   ];
 
