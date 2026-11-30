@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { lazy, Suspense } from 'react';
+import { LevelPrograms } from './components/workout/LevelPrograms';
 import React, { useState, useEffect } from 'react';
 import { 
   auth, 
@@ -46,8 +48,6 @@ import { ProfileScreen } from './components/profile/ProfileScreen';
 import { DietScreen } from './components/diet/DietScreen';
 import { ExerciseDetailModal } from './components/exercise/ExerciseDetailModal';
 import { WorkoutPlayer } from './components/workout/WorkoutPlayer';
-import { WorkoutLibrary } from './components/workout/WorkoutLibrary';
-import { markExercisesCompleted } from './utils/workoutProgress';
 import { BoxingArena } from './components/boxing/BoxingArena';
 import { OnboardingModal } from './components/onboarding/OnboardingModal';
 import { AdminPanel } from './components/admin/AdminPanel';
@@ -55,6 +55,9 @@ import { AvatarCustomizerModal } from './components/profile/AvatarCustomizerModa
 import { SubscriptionModal } from './components/profile/SubscriptionModal';
 
 import { Dumbbell, Sparkles, Heart } from 'lucide-react';
+// Wrestling Training is loaded only when its tab is opened (keeps the first load fast)
+const WrestlingScreen = lazy(() => import('./components/wrestling/WrestlingScreen'));
+
 
 const DEFAULT_PROFILE: UserProfile = {
   userId: 'local-athlete',
@@ -364,8 +367,6 @@ export default function App() {
     caloriesBurned: number;
     exerciseCount: number;
   }) => {
-    // Mark every exercise of the finished workout as completed (progress tracking)
-    if (activeWorkout) markExercisesCompleted(activeWorkout.exercises.map((e) => e.id));
     setActiveWorkout(null);
 
     const newLog: WorkoutLog = {
@@ -631,11 +632,8 @@ export default function App() {
               </p>
             </div>
 
-            {/* Exercise library: 9 categories x 3 levels, details, progress */}
-            <WorkoutLibrary
-              onStartRoutine={startWorkout}
-              onSelectExercise={(ex) => setSelectedExercise(ex)}
-            />
+            {/* Level programs: Beginner / Intermediate / Advanced */}
+            <LevelPrograms onStart={startWorkout} recommendedLevel={userProfile.fitnessLevel} />
 
             {/* Body-part workouts */}
             <div className="space-y-3">
@@ -735,6 +733,16 @@ export default function App() {
             }
             onOpenUpgradeModal={() => setIsSubscriptionOpen(true)}
           />
+        )}
+
+        {!guestBlocked && activeTab === 'wrestling' && (
+          <Suspense fallback={<div className="py-24 text-center text-sm text-neutral-500">Loading wrestling training…</div>}>
+            <WrestlingScreen
+              userKey={currentUser?.uid ?? 'guest'}
+              characterId={userProfile.preferredCharacter}
+              avatarConfig={userProfile.avatarConfig}
+            />
+          </Suspense>
         )}
 
         {!guestBlocked && activeTab === 'profile' && (
