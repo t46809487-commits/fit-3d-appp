@@ -45,7 +45,8 @@ const VIEWS: Array<{ id: ViewName; label: string }> = [
   { id: 'back', label: 'Back' },
   { id: 'angle', label: '3/4' },
 ];
-const SPEEDS = [1, 0.5, 0.25];
+const SPEEDS = [2, 1, 0.5, 0.25];
+const speedLabel = (v: number) => (v === 0.5 ? '½×' : v === 0.25 ? '¼×' : `${v}×`);
 const ARROW_BONES = ['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Head', 'Hips'];
 
 const isLowEnd = (): boolean => {
@@ -139,29 +140,35 @@ export const Wrestling3DModel: React.FC<Wrestling3DModelProps> = ({
     holder.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = 'pan-y';
 
-    // lights: soft white + red accent from the side
+    // lights: soft white + light-blue rim from the side
     scene.add(new THREE.AmbientLight(0xffffff, 0.95));
     const key = new THREE.DirectionalLight(0xffffff, 1.5);
     key.position.set(2.5, 4, 3);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xef4444, 1.1);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 1.0);
     rim.position.set(-3, 2.5, -2.5);
     scene.add(rim);
 
-    // training mat (dark with a red ring)
+    // blue wrestling mat (replaces the old dark round platform)
     const matGroup = new THREE.Group();
-    const mat = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.9, 1.9, 0.05, low ? 32 : 64),
-      new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.85 })
+    const matBase = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.06, 4.6),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.92 })
     );
-    mat.position.y = FLOOR_Y - 0.026;
-    const ring = new THREE.Mesh(
+    matBase.position.y = FLOOR_Y - 0.032;
+    const matTop = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.3, 4.3),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.85 })
+    );
+    matTop.rotation.x = -Math.PI / 2;
+    matTop.position.y = FLOOR_Y + 0.001;
+    const circle = new THREE.Mesh(
       new THREE.RingGeometry(1.55, 1.62, low ? 48 : 96),
-      new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = FLOOR_Y + 0.002;
-    matGroup.add(mat, ring);
+    circle.rotation.x = -Math.PI / 2;
+    circle.position.y = FLOOR_Y + 0.003;
+    matGroup.add(matBase, matTop, circle);
     scene.add(matGroup);
 
     // optional wall prop (wall sit)
@@ -397,7 +404,7 @@ export const Wrestling3DModel: React.FC<Wrestling3DModelProps> = ({
       ro?.disconnect();
       io?.disconnect();
       clearArrows();
-      [mat, ring, wall].forEach((m) => { m.geometry.dispose(); (m.material as THREE.Material).dispose(); });
+      [matBase, matTop, circle, wall].forEach((m) => { m.geometry.dispose(); (m.material as THREE.Material).dispose(); });
       renderer.dispose();
       if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
     };
@@ -464,7 +471,7 @@ export const Wrestling3DModel: React.FC<Wrestling3DModelProps> = ({
                   onClick={() => setSpeed(s)}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition ${speed === s ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'}`}
                 >
-                  {s === 1 ? '1×' : s === 0.5 ? '½×' : '¼×'}
+                  {speedLabel(s)}
                 </button>
               ))}
             </div>
